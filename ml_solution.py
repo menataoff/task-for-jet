@@ -1,6 +1,5 @@
 #импорт
 
-import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -11,7 +10,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score, recall_score, precision_score, f1_score, precision_recall_curve, auc
 from sklearn.calibration import CalibratedClassifierCV
 
-df = pd.read_csv("dataset/ai4i2020.csv")
+df = pd.read_csv("ai4i2020.csv")
 
 pd.set_option('display.max_columns', None)
 pd.set_option('display.width', None)
