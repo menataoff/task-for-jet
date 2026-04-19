@@ -4,6 +4,7 @@
 
 Версия Python: 3.12
 
+Датасет: https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance+dataset
 ## Структура проекта
 project/  
 ├── README.md  
