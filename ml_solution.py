@@ -6,6 +6,9 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score, recall_score, precision_score, f1_score, precision_recall_curve, auc
 
 df = pd.read_csv("dataset/ai4i2020.csv")
 
@@ -55,7 +58,7 @@ ct = ColumnTransformer([
 ], remainder='passthrough')
 
 print('')
-print('Разделим выборку на train/test, потому обучим StandardScaler на train и трансформируем обе выборки')
+print('Разделим выборку на train/test (80/20) со стратификацией, потом обучим StandardScaler на train и трансформируем обе выборки')
 X_train, X_test, y_train, y_test = train_test_split(X, y, stratify=y, test_size=0.2, random_state=42)
 
 X_train_scaled = ct.fit_transform(X_train)
@@ -66,3 +69,65 @@ print(f"Форма обучающей выборки: {X_train_scaled.shape}")
 print(f"Форма тестовой выборки: {X_test_scaled.shape}")
 print('')
 print('Предобработка данных закончена.')
+print('')
+print('Приступим к обучению. Используем две модели: XGBoost и RandomForest')
+
+xgb = XGBClassifier(
+    random_state=42,
+    scale_pos_weight=len(y_train[y_train==0])/len(y_train[y_train==1]),
+    eval_metric='logloss',
+    n_estimators=200,
+    max_depth=6,
+    learning_rate=0.1
+)
+
+# Random Forest с настраиваемыми параметрами
+rf = RandomForestClassifier(
+    random_state=42,
+    class_weight='balanced',
+    n_estimators=200,
+    max_depth=12,
+    min_samples_split=5,
+    min_samples_leaf=2,
+    bootstrap=True
+)
+
+xgb.fit(X_train_scaled, y_train)
+rf.fit(X_train_scaled, y_train)
+
+xgb_proba = xgb.predict_proba(X_test_scaled)[:, 1]
+rf_proba = rf.predict_proba(X_test_scaled)[:, 1]
+
+print('')
+print('Модели обучены, построены векторы вероятностей поломок для X_test')
+
+def print_metrics(name, y_true, y_proba, threshold = 0.5):
+    y_pred = (y_proba >= threshold).astype(int)
+    precision, recall, thresholds = precision_recall_curve(y_true, y_proba)
+    pr_auc = auc(recall, precision)
+    print(f"\n{name}:")
+    print(f"Recall: {recall_score(y_true, y_pred):.4f}")
+    print(f"Precision: {precision_score(y_true, y_pred):.4f}")
+    print(f"F1-score: {f1_score(y_true, y_pred):.4f}")
+    print(f"ROC-AUC: {roc_auc_score(y_true, y_proba):.4f}")
+    print(f"PR-AUC: {pr_auc:.4f}")
+    print("\nClassification Report:")
+    print(classification_report(y_true, y_pred))
+    print("Confusion Matrix:")
+    print(confusion_matrix(y_true, y_pred))
+
+print('')
+print('Основные метрики для моделей:')
+print('')
+print_metrics("XGBoost", y_test, xgb_proba)
+print_metrics("Random Forest", y_test, rf_proba)
+print('')
+results = pd.DataFrame({
+    'sample_id': range(len(y_test)),
+    'actual': y_test.values,
+    'probability': xgb_proba,  # или rf_proba, выберите лучшую модель
+    'alert': xgb_proba >= 0.05
+})
+print('sample id - порядковый номер объекта в тестовой выборке.')
+print('Таблица sample id - actual - probability - alert для XGBoost, порог тревоги 0.05:')
+print(results.head(20))
