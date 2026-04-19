@@ -9,6 +9,7 @@ from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score, recall_score, precision_score, f1_score, precision_recall_curve, auc
+from sklearn.calibration import CalibratedClassifierCV
 
 df = pd.read_csv("dataset/ai4i2020.csv")
 
@@ -70,7 +71,7 @@ print(f"Форма тестовой выборки: {X_test_scaled.shape}")
 print('')
 print('Предобработка данных закончена.')
 print('')
-print('Приступим к обучению. Используем две модели: XGBoost и RandomForest')
+print('Приступим к обучению. Используем две модели: XGBoost и RandomForest. В архитектуре обеих учитываем дисбаланс классов.')
 
 xgb = XGBClassifier(
     random_state=42,
@@ -122,12 +123,31 @@ print('')
 print_metrics("XGBoost", y_test, xgb_proba)
 print_metrics("Random Forest", y_test, rf_proba)
 print('')
+print("НА КАКИЕ МЕТРИКИ СМОТРЕТЬ В ПЕРВУЮ ОЧЕРЕДЬ")
+print("""
+1. Главная метрика: RECALL (полнота)
+   - Пропущенный отказ = авария, ложное срабатывание = лишняя проверка
+   - Нам важно не пропустить отказ, лучше сделать ложную тревогу на работающем оборудовании.
+   - Таким образом, важна высокая полнота
+
+2. Вспомогательные метрики:
+   - F1-score: баланс между полнотой и точностью
+   - PR-AUC: объективно оценивает качество при дисбалансе классов
+
+3. ROC-AUC вторична: может быть высокой даже при плохом recall
+""")
+
+print('')
+print('XGBoost лучше справился с задачей, возьмем эту модель, чтобы предсказать alert-ы при пороге вероятности 0.05 на validation-части')
+
 results = pd.DataFrame({
     'sample_id': range(len(y_test)),
     'actual': y_test.values,
-    'probability': xgb_proba,  # или rf_proba, выберите лучшую модель
+    'probability': xgb_proba,
     'alert': xgb_proba >= 0.05
 })
 print('sample id - порядковый номер объекта в тестовой выборке.')
 print('Таблица sample id - actual - probability - alert для XGBoost, порог тревоги 0.05:')
 print(results.head(20))
+print('')
+print(f'Recall при пороге вероятности 0.05: {recall_score(y_test, (xgb_proba >= 0.05).astype(int))}')
